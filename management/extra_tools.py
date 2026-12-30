@@ -267,6 +267,8 @@ async def auto_delete_command(update: Update, context: ContextTypes.DEFAULT_TYPE
     name, _, target_bot = first[1:].partition("@")
     if target_bot and target_bot.lower() != (context.bot.username or "").lower():
         return  # addressed to another bot
+    if name.lower() == "start":
+        return  # keep it, so the big heart reaction stays visible
     if name.lower() not in _KNOWN_COMMANDS:
         return  # not one of this bot's commands
     schedule_delete(context, chat.id, msg.message_id, COMMAND_DELETE_SECONDS)
