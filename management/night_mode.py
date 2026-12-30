@@ -345,6 +345,7 @@ def main():
         )
     init_db()
     jr_init_db()
+    _cemoji_export()
     builder = Application.builder().token(BOT_TOKEN).concurrent_updates(64)
     # Faster Telegram connection; each option is skipped if this library version lacks it.
     for option, value in (("connection_pool_size", 16), ("pool_timeout", 10.0), ("connect_timeout", 10.0)):
@@ -387,15 +388,21 @@ def main():
         "approve": approve_command, "free": unapprove_command, "unapprove": unapprove_command,
         "approved": approved_command, "approval": approval_command,
         "unapproveall": unapproveall_command, "unpin": unpin_command, "del": del_command,
-        "repeat": repeat_command, "setpack": setpack_command, "setemoji": setemoji_command,
+        "repeat": repeat_command, "setpack": setpack_command, "setemoji": setemoji_command, "setcmdemoji": setcmdemoji_command,
+        "react": react_command,
         "chat": chat_command,
         "oinfo": oinfo_command,
         "ochat": ochat_command,
         "setstart": setstart_command,
     }
     for name, callback in commands.items():
-        app.add_handler(CommandHandler(name, with_command_sticker(name, callback)))
+        app.add_handler(CommandHandler(name, with_command_reaction(
+            name, with_command_emoji(name, with_command_sticker(name, callback)))))
     _KNOWN_COMMANDS.update(name.lower() for name in commands)
+    # /e ban and the short form /eban both set the emoji of /ban (music commands too).
+    shortcuts = ["e"] + ["e" + name for name in set(commands) | _MUSIC_COMMANDS
+                         if "e" + name not in commands and len(name) < 32]
+    app.add_handler(CommandHandler(shortcuts, with_command_reaction("e", setcmdemoji_command)))
     app.add_handler(TypeHandler(Update, remember_update), group=-4)
     app.add_handler(
         MessageHandler(
