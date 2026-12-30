@@ -8,6 +8,8 @@
 #  for pin/unban/unmute/approve. The mood is chosen from each sticker's emoji.
 # ==================================================
 
+import os
+import asyncio
 import functools as _functools
 
 STICKER_ANGRY = set("😡😠🤬👿😤💢😾👊😈💀☠👹")
@@ -317,6 +319,10 @@ async def setemoji_command(update, context):
         await fx_reply(msg, "✅ Premium emojis turned off.")
         return
 
+    adding = typed.lower() == "add"
+    if adding:
+        typed = context.args[1].strip() if len(context.args) > 1 else ""
+
     name = parse_emoji_pack_name(typed) if typed else ""
     if not name:
         ids = _custom_emoji_ids_from(msg) + _custom_emoji_ids_from(replied)
@@ -345,7 +351,12 @@ async def setemoji_command(update, context):
         await fx_reply(msg, "❌ Emoji pack not found. Send the link like https://t.me/addemoji/PackName")
         return
 
-    jr_set_setting("emoji_pack", name)
+    pack_label = name
+    if adding:
+        mapping = {**mapping, **_cemoji_map()}   # emojis from earlier packs stay
+        old = jr_get_setting("emoji_pack", "")
+        pack_label = old + ", " + name if old else name
+    jr_set_setting("emoji_pack", pack_label)
     jr_set_setting("emoji_map", json.dumps(mapping, ensure_ascii=False))
     _cemoji_set(mapping)
     lines = [
@@ -357,3 +368,115 @@ async def setemoji_command(update, context):
         "Emojis that are not in this pack stay normal. If your bot creator account has no Telegram Premium, normal emojis are shown.",
     ]
     await fx_reply(msg, "\n".join(lines), parse_mode="HTML")
+
+
+_MUSIC_COMMANDS = frozenset((
+    "play", "p", "fplay", "fp", "vplay", "v", "fvplay", "fvp", "pause", "resume", "skip", "end",
+    "mstop", "seek", "loop", "queue", "remove", "mix", "vmute", "vunmute", "autoplay", "join",
+    "link", "reload", "auth", "addauth", "removeauth", "rmauth", "authlist", "msettings", "vclog",
+    "ping", "mstats", "privacy", "cplist", "createplaylist", "deleteplaylist", "addtoplist",
+    "addtoplaylist", "rmplist", "removefromplaylist", "plistinfo", "playlistinfo", "myplist",
+    "myplaylists",
+))
+
+
+# Per-command premium emoji: reply to a premium emoji with /e ban (or /eban).
+async def setcmdemoji_command(update, context):
+    msg, user = update.effective_message, update.effective_user
+    if not msg or not user:
+        return
+    if not jr_is_bot_manager(user.id):
+        await fx_reply(msg, "❌ Only the bot owner or managers can use this command.")
+        return
+    # Read the raw text, so /e ban, /eban, /e"ban" and /e /ban all work.
+    parts = (msg.text or msg.caption or "").split()
+    if not parts:
+        return
+    head, rest = parts[0][1:], parts[1:]
+    quote_marks = '"\'“”‘’'
+    cut = min([head.find(q) for q in quote_marks if q in head] or [len(head)])
+    head, glued = head[:cut], head[cut:]
+    command = head.split("@")[0].lower()
+    if glued:
+        rest.insert(0, glued)
+    if command.startswith("e") and command[1:] in (_KNOWN_COMMANDS | _MUSIC_COMMANDS):   # /eban
+        rest.insert(0, command[1:])
+    name = rest[0].strip(quote_marks).lstrip("/").split("@")[0].lower() if rest else ""
+    if not name:
+        await fx_reply(msg, "Usage: reply to a premium emoji with /e ban (or /eban). Use /e ban off to remove it.")
+        return
+    if name not in (_KNOWN_COMMANDS | _MUSIC_COMMANDS):
+        await fx_reply(msg, "❌ Unknown command.")
+        return
+    key = "cmdemoji_" + name
+    if len(rest) > 1 and rest[1].lower() == "off":
+        jr_set_setting(key, "")
+        await fx_reply(msg, "✅ Command emoji removed from /" + name)
+        return
+    ids = _custom_emoji_ids_from(msg.reply_to_message) or _custom_emoji_ids_from(msg)
+    if not ids:
+        await fx_reply(msg, "❌ Reply to a message containing a premium emoji.")
+        return
+    try:
+        stickers = await context.bot.get_custom_emoji_stickers(ids[:1])
+        if not stickers:
+            await fx_reply(msg, "❌ Emoji not found.")
+            return
+        emoji = stickers[0].emoji or "✨"
+        jr_set_setting(key, json.dumps([ids[0], emoji], ensure_ascii=False))
+        await fx_reply(msg, "✅ Emoji saved for /" + name)
+    except TelegramError as exc:
+        log.warning("Command emoji lookup failed: %s", exc)
+        await fx_reply(msg, "❌ Could not read that emoji.")
+
+
+def _cmd_emoji_delete_seconds():
+    """CMD_EMOJI_DELETE_SECONDS from the environment; 0 or empty keeps the emoji."""
+    try:
+        return max(0, int(os.getenv("CMD_EMOJI_DELETE_SECONDS", "0").strip() or 0))
+    except ValueError:
+        return 0
+
+
+async def _delete_later(message, seconds):
+    await asyncio.sleep(seconds)
+    try:
+        await message.delete()
+    except TelegramError as exc:
+        log.warning("Command emoji not deleted: %s", exc)
+
+
+async def _send_command_emoji(update, context, name):
+    """Send the emoji saved for this command as its own message."""
+    chat, msg = update.effective_chat, update.effective_message
+    if not chat or not msg:
+        return
+    try:
+        raw = jr_get_setting("cmdemoji_" + name, "")
+        if not raw:
+            return
+        emoji_id, fallback = json.loads(raw)
+        if not str(emoji_id).isdigit():
+            return
+        sent = await context.bot.send_message(
+            chat.id,
+            '<tg-emoji emoji-id="%s">%s</tg-emoji>' % (emoji_id, _html.escape(fallback)),
+            parse_mode="HTML",
+            message_thread_id=msg.message_thread_id if msg.is_topic_message else None,
+        )
+        seconds = _cmd_emoji_delete_seconds()
+        if seconds and sent:
+            # Runs in the background so the command is not held up.
+            context.application.create_task(_delete_later(sent, seconds))
+    except (ValueError, TypeError, TelegramError) as exc:
+        log.warning("Command emoji not sent: %s", exc)
+
+
+def with_command_emoji(name, callback):
+    @_functools.wraps(callback)
+    async def runner(update, context):
+        result = await callback(update, context)
+        await _send_command_emoji(update, context, name)
+        return result
+    return runner
+
