@@ -121,7 +121,7 @@ _FX_KINDS = {k: (d, sc(l)) for k, (d, l) in _FX_KINDS.items()}
 _FX_ERR_PREFIXES = (
     "could not", "cannot", "you cannot", "you need", "failed", "invalid", "the group owner",
     "use a duration", "the chat id", "user id must", "choose another", "this command only",
-    "use this command", "the replied message", "unknown", "that user is not",
+    "use this command", "the replied message", "unknown", "that user is not", "access to this bot",
 )
 _FX_USAGE_PREFIXES = ("usage", "reply to", "provide a user")
 _FX_TAG_RE = re.compile(r"</?(?:b|strong|i|em)>", re.I)
@@ -131,6 +131,8 @@ FX_SEP = "•┈┈┈┈•⌖•┈┈┈┈•"
 import contextvars as _contextvars
 
 _FX_LAST_KEY = _contextvars.ContextVar("fx_last_key", default=None)
+_CMD_EMOJI = _contextvars.ContextVar("command_emoji", default=None)
+_FX_REJECTED = _contextvars.ContextVar("fx_rejected", default=False)
 
 
 def fx_format(text, parse_mode=None):
@@ -152,6 +154,8 @@ def fx_format(text, parse_mode=None):
         else:
             kind = ("🔵", sc("Info"))
     dot, label = kind
+    # Error / Usage reply = the command was not accepted (used by auto reaction).
+    _FX_REJECTED.set(label in (sc("Usage"), sc("Error")))
     lines = [l.strip() for l in text.split("\n") if l.strip()]
     if not lines:
         return "%s ✦ <b>%s</b> ✦" % (dot, label)
