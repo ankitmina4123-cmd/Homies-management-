@@ -56,6 +56,7 @@ _PART_FILES = (
     "welcome_card.py",
     "stickers.py",
     "night_mode.py",
+    "premium.py",
 )
 
 
