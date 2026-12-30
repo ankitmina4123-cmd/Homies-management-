@@ -222,6 +222,10 @@ HELP_SECTIONS = [
     ("style", "Stickers", "🟣", [
         "/setpack link — sticker pack for command stickers (bot owner)",
         "/setemoji link — premium emoji pack (bot owner, /setemoji off to stop)",
+        "/setemoji add link — add one more pack",
+        "Reply to a premium emoji + /e ban (or /eban) — bot sends that emoji on every /ban",
+        "/e ban off — remove it (owner / managers)",
+        "/react on|off — auto reaction on management commands",
         "/setstart — reply to a message or photo to use it as the /start message",
     ]),
     ("info", "Info & Logs", "🔵", [
@@ -382,6 +386,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             bc_unmark_dead(user.id)   # the user is reachable again for /broadcast
         except Exception:
             pass
+    await start_reaction(update, context)
     if not chat:
         return
     await send_start_menu(context, chat.id, user)
