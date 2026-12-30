@@ -331,7 +331,7 @@ func (c *TelegramCalls) sendNowPlayingCard(bot *td.Client, chatID int64, reply *
 	}
 	defer cleanup()
 
-	caption := utils.NowPlayingCaption(utils.SecToMin(song.Duration), song.Name, song.URL, song.User)
+	caption := utils.PremiumEmoji(utils.NowPlayingCaption(utils.SecToMin(song.Duration), song.Name, song.URL, song.User))
 
 	if reply == nil {
 		return false
