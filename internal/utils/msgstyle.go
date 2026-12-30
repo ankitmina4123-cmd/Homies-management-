@@ -132,6 +132,9 @@ func ReplyText(m *gotdbot.Message, c *gotdbot.Client, text string, opts *gotdbot
 		o = *opts
 	}
 	text, o.ParseMode = styleByMode(text, o.ParseMode)
+	if o.ParseMode == "HTML" {
+		text = PremiumEmoji(text)
+	}
 	msg, err := m.ReplyText(c, text, &o)
 	if err != nil {
 		if clean, changed := StripCustomEmoji(text); changed {
@@ -148,6 +151,9 @@ func EditText(m *gotdbot.Message, c *gotdbot.Client, text string, opts *gotdbot.
 		o = *opts
 	}
 	text, o.ParseMode = styleByMode(text, o.ParseMode)
+	if o.ParseMode == "HTML" {
+		text = PremiumEmoji(text)
+	}
 	msg, err := m.EditText(c, text, &o)
 	if err != nil {
 		if clean, changed := StripCustomEmoji(text); changed {
@@ -164,6 +170,9 @@ func SendMessage(c *gotdbot.Client, chatID int64, text string, opts *gotdbot.Sen
 		o = *opts
 	}
 	text, o.ParseMode = styleByMode(text, o.ParseMode)
+	if o.ParseMode == "HTML" {
+		text = PremiumEmoji(text)
+	}
 	msg, err := c.SendMessage(chatID, text, &o)
 	if err != nil {
 		if clean, changed := StripCustomEmoji(text); changed {
